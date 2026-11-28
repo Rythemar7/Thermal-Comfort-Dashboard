@@ -1,0 +1,706 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Multi-Node Thermal Comfort Dashboard</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&display=swap">
+<style>
+:root {
+  --bg: #f7f7f8; --fg: #1a1a1a; --card: #ffffff; --muted: #f2f2f3; --muted-fg: #6b6b70; --border: #e4e4e7; --line: #c9c9cf;
+  --brand: #2563eb;
+  --cold: #3b82f6; --cold-text: #2563eb; --cold-soft: #eff6ff; --cold-strong: #1d4ed8;
+  --ok: #22c55e; --ok-text: #16a34a; --ok-soft: #f0fdf4; --ok-strong: #15803d; --ok-badge: #dcfce7;
+  --hot: #ef4444; --hot-text: #dc2626;
+  --sky: #38bdf8; --orange: #f97316; --orange-soft: #fff7ed; --orange-strong: #c2410c;
+  --err-soft: #fef2f2; --part: #9fd8d3;
+  --z1: #0d9488; --z2: #7c3aed; --z3: #d97706;
+  --font: "Geist", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+@media (prefers-color-scheme: dark) { :root {
+  --bg: #0f0f10; --fg: #fafafa; --card: #1c1c1e; --muted: #2a2a2c; --muted-fg: #a3a3a3; --border: rgba(255,255,255,.1); --line: #55555c;
+  --brand: #60a5fa; --cold-text: #60a5fa; --cold-soft: rgba(59,130,246,.15); --cold-strong: #93c5fd;
+  --ok-text: #4ade80; --ok-soft: rgba(34,197,94,.15); --ok-strong: #86efac; --ok-badge: rgba(34,197,94,.18);
+  --hot-text: #f87171; --orange-soft: rgba(249,115,22,.15); --orange-strong: #fdba74;
+  --err-soft: rgba(239,68,68,.12); --part: #2f5f5b;
+  --z1: #2dd4bf; --z2: #a78bfa; --z3: #fbbf24;
+  color-scheme: dark; } }
+
+* { box-sizing: border-box; min-width: 0; }
+body { margin: 0; background: var(--bg); color: var(--fg); font-family: var(--font); -webkit-font-smoothing: antialiased; overflow-x: clip; }
+main { padding: 32px max(16px, 3vw) 48px; }
+.wrap { max-width: 76rem; margin: 0 auto; display: grid; gap: 28px; }
+svg.i { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+.num-t { font-variant-numeric: tabular-nums; }
+
+/* header */
+header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: 16px 32px; }
+.title { display: flex; align-items: center; gap: 12px; }
+.title svg.i { width: 32px; height: 32px; color: var(--brand); }
+h1 { margin: 0; font-size: clamp(1.5rem, 4vw, 1.875rem); font-weight: 700; letter-spacing: -.02em; text-wrap: balance; }
+.sub { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 20px; padding-top: 12px; font-size: .875rem; color: var(--muted-fg); }
+.sub p { margin: 0; }
+.sub .count { font-weight: 500; color: var(--fg); }
+.clock { text-align: right; }
+.clock .time { font-size: clamp(1.75rem, 5vw, 2.5rem); font-weight: 600; letter-spacing: -.02em; font-variant-numeric: tabular-nums; line-height: 1.1; }
+.clock .date { font-size: .875rem; color: var(--muted-fg); padding-top: 2px; }
+@media (max-width: 600px) { .clock { text-align: left; } }
+.btn { font: 500 .8125rem var(--font); color: var(--fg); background: var(--card); border: 1px solid var(--border); border-radius: 8px; padding: 7px 12px; cursor: pointer; min-height: 36px; }
+.btn:hover { background: var(--muted); }
+.btn:focus-visible, input:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+.btn[aria-pressed="true"] { background: var(--fg); color: var(--bg); border-color: var(--fg); }
+.legend { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding-top: 12px; font-size: .75rem; color: var(--muted-fg); }
+.legend span.item { display: flex; align-items: center; gap: 6px; }
+.dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; flex: none; }
+.banner { padding: 10px 14px; border-radius: 8px; background: var(--err-soft); color: var(--hot-text); font-size: .875rem; }
+
+/* node cards */
+.grid { display: grid; grid-template-columns: 1fr; gap: 20px; }
+@media (min-width: 768px) { .grid { grid-template-columns: repeat(2, minmax(0,1fr)); } }
+@media (min-width: 1024px) { .grid { grid-template-columns: repeat(3, minmax(0,1fr)); } }
+.card { overflow: hidden; border: 1px solid var(--border); border-radius: 14px; background: var(--card); box-shadow: 0 1px 2px rgba(0,0,0,.04); }
+.card.off .body > :not(.head):not(.updated) { opacity: .55; }
+.bar { height: 6px; background: var(--muted); }
+.body { padding: 20px; }
+.head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-bottom: 14px; }
+.head .name { display: flex; align-items: center; gap: 8px; }
+.zchip { width: 10px; height: 10px; border-radius: 3px; flex: none; }
+h2 { margin: 0; font-size: 1.125rem; font-weight: 600; }
+.badge { display: inline-flex; align-items: center; gap: 6px; border-radius: 999px; padding: 4px 10px; font-size: .75rem; font-weight: 500; white-space: nowrap; }
+.badge svg.i { width: 14px; height: 14px; }
+.badge.on { background: var(--ok-badge); color: var(--ok-text); }
+.badge.offb { background: var(--muted); color: var(--muted-fg); }
+.summary { display: flex; align-items: center; gap: 8px; margin-bottom: 16px; border-radius: 8px; background: var(--muted); padding: 8px 12px; font-size: .875rem; font-weight: 500; flex-wrap: wrap; }
+.summary small { font-weight: 400; color: var(--muted-fg); }
+.metrics { display: grid; gap: 16px; }
+.pair { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.metric { display: flex; align-items: flex-start; gap: 12px; }
+.metric > svg.i { margin-top: 2px; color: var(--brand); }
+.metric .k { margin: 0; font-size: .875rem; color: var(--muted-fg); }
+.metric .v { margin: 0; padding-top: 4px; white-space: nowrap; }
+.metric .num { font-size: clamp(1.5rem, 4vw, 1.875rem); font-weight: 600; font-variant-numeric: tabular-nums; }
+.metric .unit { font-size: .875rem; color: var(--muted-fg); }
+.metric.vote > svg.i { color: var(--muted-fg); }
+.occ { display: flex; align-items: center; gap: 8px; font-size: .875rem; font-weight: 500; }
+.vote-row { display: flex; align-items: center; gap: 8px; padding-top: 4px; font-weight: 500; }
+.vote-row .dot { width: 12px; height: 12px; }
+.note { margin: 6px 0 0; font-size: .75rem; color: var(--muted-fg); }
+.rule { height: 1px; background: var(--border); }
+.scale { display: grid; grid-template-columns: repeat(7, 1fr); gap: 3px; margin-top: 10px; }
+.scale span { height: 22px; border-radius: 4px; background: var(--muted); color: var(--muted-fg); font-size: .6875rem; font-weight: 500; display: flex; align-items: center; justify-content: center; font-variant-numeric: tabular-nums; }
+.scale span.cur { color: #fff; }
+.stale .scale span.cur, .stale .pcell[data-cur="true"], .stale .vote-row .dot { opacity: .45; }
+.pref { margin-top: 16px; border-top: 1px solid var(--border); padding-top: 14px; }
+.pref-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; flex-wrap: wrap; padding-bottom: 8px; font-size: .875rem; }
+.pref-head p { margin: 0; color: var(--muted-fg); }
+.pref-head span { font-weight: 500; }
+.pbtns { display: grid; grid-template-columns: repeat(5, minmax(0,1fr)); gap: 6px; }
+.pcell { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; border: 1px solid var(--border); border-radius: 8px; color: var(--muted-fg); padding: 8px 2px; font: 500 .6875rem/1.2 var(--font); text-align: center; opacity: .55; }
+.pcell b { font-size: .9375rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+.pcell[data-cur="true"] { opacity: 1; }
+.pcell[data-cur="true"][data-g="cool"] { border-color: var(--cold); background: var(--cold-soft); color: var(--cold-strong); }
+.pcell[data-cur="true"][data-g="ok"] { border-color: var(--ok); background: var(--ok-soft); color: var(--ok-strong); }
+.pcell[data-cur="true"][data-g="warm"] { border-color: var(--orange); background: var(--orange-soft); color: var(--orange-strong); }
+.updated { margin: 0; padding-top: 14px; font-size: .75rem; color: var(--muted-fg); font-variant-numeric: tabular-nums; line-height: 1.6; }
+
+/* analysis */
+.toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding-top: 8px; border-top: 1px solid var(--border); }
+.toolbar h3 { margin: 0; font-size: 1.25rem; font-weight: 600; letter-spacing: -.01em; }
+.toolbar .ctl { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.toolbar label { font-size: .875rem; color: var(--muted-fg); }
+input[type="date"] { font: 500 .875rem var(--font); color: var(--fg); background: var(--card); border: 1px solid var(--border); border-radius: 8px; padding: 6px 10px; min-height: 36px; }
+.two { display: grid; gap: 20px; grid-template-columns: 1fr; }
+@media (min-width: 1024px) { .two { grid-template-columns: minmax(0,1fr) minmax(0,1fr); } }
+.panel { border: 1px solid var(--border); border-radius: 14px; background: var(--card); padding: 20px; display: grid; gap: 12px; align-content: start; }
+.panel h4 { margin: 0; font-size: 1rem; font-weight: 600; }
+.panel .phead { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+.panel .cap { margin: 0; font-size: .8125rem; color: var(--muted-fg); }
+.seg { display: inline-flex; gap: 4px; }
+.fig { position: relative; height: 300px; }
+.fig > svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.zleg { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: .8125rem; color: var(--muted-fg); }
+.zleg span { display: flex; align-items: center; gap: 6px; }
+.zleg i { width: 14px; height: 3px; border-radius: 2px; display: inline-block; }
+.map svg { width: 100%; height: auto; display: block; }
+.map text { font-family: var(--font); }
+
+table { width: 100%; border-collapse: collapse; font-size: .875rem; }
+th { text-align: left; font-weight: 500; color: var(--muted-fg); font-size: .8125rem; padding: 8px 10px; border-bottom: 1px solid var(--border); white-space: nowrap; }
+td { padding: 9px 10px; border-bottom: 1px solid var(--border); vertical-align: middle; }
+tr:last-child td { border-bottom: 0; }
+td.r, th.r { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+td.nw { white-space: nowrap; }
+.scroll { overflow-x: auto; }
+.empty { font-size: .875rem; color: var(--muted-fg); padding: 8px 0; }
+.pill { display: inline-flex; align-items: center; gap: 6px; font-weight: 500; white-space: nowrap; }
+.dist { display: grid; gap: 6px; }
+.drow { display: grid; grid-template-columns: 7.5rem 1fr 2.5rem; align-items: center; gap: 10px; font-size: .8125rem; }
+.drow .lab { color: var(--muted-fg); white-space: nowrap; }
+.drow .track { display: flex; height: 18px; border-radius: 4px; overflow: hidden; background: var(--muted); }
+.drow .track i { display: block; height: 100%; }
+.drow .n { text-align: right; font-variant-numeric: tabular-nums; }
+.drow.ok .lab { color: var(--fg); }
+
+@media (max-width: 600px) {
+  table { font-size: 13px; }
+  .stack thead { display: none; }
+  .stack tr { display: grid; padding-block: 10px; border-bottom: 1px solid var(--border); }
+  .stack td { display: flow-root; border: 0; padding: 3px 0; padding-inline-start: 8.5em; text-align: start; }
+  .stack td::before { content: attr(data-l); float: inline-start; width: 8em; margin-inline-start: -8.5em; color: var(--muted-fg); }
+  .drow { grid-template-columns: 6.5rem 1fr 2rem; }
+}
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+</style>
+</head>
+<body>
+<main>
+  <div class="wrap">
+    <header>
+      <div>
+        <div class="title">
+          <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4v10.54a4 4 0 1 1-4 0V4a2 2 0 0 1 4 0Z"/></svg>
+          <h1>Multi-Node Thermal Comfort Dashboard</h1>
+        </div>
+        <div class="sub">
+          <p>Live from ThingSpeak, refreshes every 30 s</p>
+          <span class="count" id="count">Loading…</span>
+          <span id="refreshed"></span>
+          <button type="button" class="btn" id="refresh">Refresh now</button>
+        </div>
+        <div class="legend">
+          <span>Comfort (vote in the last hour):</span>
+          <span class="item"><span class="dot" style="background:var(--cold)"></span>Too Cold (≤ −2)</span>
+          <span class="item"><span class="dot" style="background:var(--ok)"></span>Comfortable (−1 to +1)</span>
+          <span class="item"><span class="dot" style="background:var(--hot)"></span>Too Warm (≥ +2)</span>
+          <span class="item"><span class="dot" style="background:var(--line)"></span>No recent vote</span>
+        </div>
+      </div>
+      <div class="clock" aria-live="off">
+        <div class="time" id="clock-time">--:--:--</div>
+        <div class="date" id="clock-date"></div>
+      </div>
+    </header>
+    <div class="banner" id="banner" hidden></div>
+
+    <div class="grid" id="grid"></div>
+
+    <div class="toolbar">
+      <h3 id="an-title">Today's analysis</h3>
+      <div class="ctl">
+        <label for="day">Day</label>
+        <input type="date" id="day">
+        <button type="button" class="btn" id="today-btn">Today</button>
+        <button type="button" class="btn" id="csv">Download CSV</button>
+      </div>
+    </div>
+
+    <div class="two wide-r">
+      <section class="panel map">
+        <div class="phead"><h4>Office layout</h4></div>
+        <div id="map"></div>
+        <p class="cap">Distance to nearest AC diffuser: Zone 1 2.3 m · Zone 2 0.8 m · Zone 3 directly below. Ceiling height 2.9 m. Markers show each zone's vote from the last hour.</p>
+      </section>
+      <section class="panel">
+        <div class="phead">
+          <h4 id="chart-title">Temperature by zone</h4>
+          <div class="seg" role="group" aria-label="Chart metric">
+            <button type="button" class="btn" id="m-temp" aria-pressed="true">Temperature</button>
+            <button type="button" class="btn" id="m-rh" aria-pressed="false">Humidity</button>
+          </div>
+        </div>
+        <div class="zleg" id="zleg"></div>
+        <div class="fig" id="fig"><svg id="chart" aria-label="Line chart of the selected measurement by zone"></svg></div>
+      </section>
+    </div>
+
+    <div class="two">
+      <section class="panel">
+        <h4>Votes by zone</h4>
+        <div class="scroll" id="vstats"></div>
+      </section>
+      <section class="panel">
+        <div class="phead"><h4>Thermal sensation votes</h4><p class="cap" id="dist-cap"></p></div>
+        <div class="dist" id="dist"></div>
+      </section>
+    </div>
+
+    <section class="panel">
+      <h4>Recent votes</h4>
+      <div class="scroll" id="recent"></div>
+    </section>
+
+    <section class="panel">
+      <h4>Network health</h4>
+      <div class="scroll" id="health"></div>
+      <p class="cap">Packet delivery uses the message number (Field 7), which restarts at 1 after each power-on. Uptime compares readings received with one every 2 minutes since the node's first entry of the day.</p>
+    </section>
+  </div>
+</main>
+
+<script>
+{
+// ---------- configuration ----------
+const NODES = [
+  { zone: 1, node: 1, id: 3592888, key: "XN5SQT62RPKWC2YW", color: "var(--z1)" },
+  { zone: 2, node: 2, id: 3592895, key: "ICQU126JCLXEEYWI", color: "var(--z2)" },
+  { zone: 3, node: 3, id: 3592897, key: "0XEQUP8PLJKTBQBA", color: "var(--z3)" }
+];
+// Fields: 1 temp, 2 RH, 3 occupancy, 4 TSV, 5 TPV, 6 minutes seated, 7 message no., 8 entry type (0 reading, 1 vote, 2 stabilising)
+const ONLINE_MS = 6 * 60 * 1000;      // offline after 3 missed 2-min readings
+const VOTE_FRESH_MS = 60 * 60 * 1000; // votes older than this fade to grey
+const REFRESH_MS = 30 * 1000;
+const INTERVAL_MS = 2 * 60 * 1000;
+const TZ = (Intl.DateTimeFormat().resolvedOptions().timeZone) || "Asia/Kuala_Lumpur";
+
+const ICON = {
+  therm: '<path d="M14 4v10.54a4 4 0 1 1-4 0V4a2 2 0 0 1 4 0Z"/>',
+  drop: '<path d="M7 16.3c2.2 0 4-1.83 4-4.05 0-1.16-.57-2.26-1.71-3.19S7.29 6.75 7 5.3c-.29 1.45-1.14 2.84-2.29 3.76S3 11.1 3 12.25c0 2.22 1.8 4.05 4 4.05z"/><path d="M12.56 6.6A10.97 10.97 0 0 0 14 3.02c.5 2.5 2 4.9 4 6.5s3 3.5 3 5.5a6.98 6.98 0 0 1-11.91 4.97"/>',
+  user: '<path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>',
+  wifi: '<path d="M12 20h.01"/><path d="M2 8.82a15 15 0 0 1 20 0"/><path d="M5 12.859a10 10 0 0 1 14 0"/><path d="M8.5 16.429a5 5 0 0 1 7 0"/>',
+  wifiOff: '<path d="M12 20h.01"/><path d="M8.5 16.429a5 5 0 0 1 7 0"/><path d="M5 12.859a10 10 0 0 1 5.17-2.69"/><path d="M19 12.859a10 10 0 0 0-2.007-1.523"/><path d="M2 8.82a15 15 0 0 1 4.177-2.643"/><path d="M22 8.82a15 15 0 0 0-11.288-3.764"/><path d="m2 2 20 20"/>'
+};
+const svg = (k) => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${ICON[k]}</svg>`;
+
+const ASHRAE = [
+  { value: -3, label: "Cold", color: "#1e3a8a" },
+  { value: -2, label: "Cool", color: "var(--cold)" },
+  { value: -1, label: "Slightly Cool", color: "var(--sky)" },
+  { value: 0, label: "Neutral", color: "var(--ok)" },
+  { value: 1, label: "Slightly Warm", color: "#eab308" },
+  { value: 2, label: "Warm", color: "var(--orange)" },
+  { value: 3, label: "Hot", color: "var(--hot)" }
+];
+const PREFS = [
+  { value: -2, label: "Much cooler", g: "cool" },
+  { value: -1, label: "A bit cooler", g: "cool" },
+  { value: 0, label: "No change", g: "ok" },
+  { value: 1, label: "A bit warmer", g: "warm" },
+  { value: 2, label: "Much warmer", g: "warm" }
+];
+const COMFORT = {
+  cold: { bar: "var(--cold)", label: "Too Cold", text: "var(--cold-text)" },
+  comfortable: { bar: "var(--ok)", label: "Comfortable", text: "var(--ok-text)" },
+  warm: { bar: "var(--hot)", label: "Too Warm", text: "var(--hot-text)" }
+};
+const comfortFromVote = (v) => v <= -2 ? "cold" : v >= 2 ? "warm" : "comfortable";
+
+// ---------- helpers ----------
+const fmtSigned = (v) => v > 0 ? `+${v}` : `${v}`;
+const fmtTime = (ts) => new Date(ts).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+const fmtHM = (ts) => new Date(ts).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+function fmtAgo(ms) {
+  const m = Math.round(ms / 60000);
+  if (m < 1) return "just now";
+  if (m < 60) return `${m} min ago`;
+  const h = Math.floor(m / 60);
+  return h < 24 ? `${h} h ${m % 60} min ago` : `${Math.floor(h / 24)} d ago`;
+}
+const num = (v) => { if (v === null || v === undefined || v === "") return null; const n = Number(v); return Number.isFinite(n) ? n : null; };
+const esc = (t) => String(t).replace(/[&<>"']/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
+const pad = (n) => String(n).padStart(2, "0");
+const dateStr = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const todayStr = () => dateStr(new Date());
+
+function parseRows(feeds) {
+  return feeds.map(f => ({
+    raw: String(f.created_at || ""), entry: num(f.entry_id), t: Date.parse(f.created_at),
+    temp: num(f.field1), rh: num(f.field2), occ: num(f.field3),
+    tsv: num(f.field4), tpv: num(f.field5), seated: num(f.field6),
+    msg: num(f.field7), type: num(f.field8)
+  })).filter(r => Number.isFinite(r.t)).sort((a, b) => a.t - b.t);
+}
+
+async function fetchDay(n, day) {
+  const q = new URLSearchParams({ api_key: n.key, start: `${day} 00:00:00`, end: `${day} 23:59:59`, timezone: TZ, results: "8000" });
+  const res = await fetch(`https://api.thingspeak.com/channels/${n.id}/feeds.json?${q}`, { cache: "no-store" });
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  const j = await res.json();
+  if (!j || !Array.isArray(j.feeds)) throw new Error("Unexpected response");
+  return parseRows(j.feeds);
+}
+
+// Split rows into power-on segments using the message number
+function segments(rows) {
+  const msgs = rows.filter(r => r.msg !== null);
+  const segs = []; let cur = [];
+  msgs.forEach((r, i) => {
+    if (i > 0 && (r.msg === 1 || r.msg < msgs[i - 1].msg - 5)) { segs.push(cur); cur = []; }
+    cur.push(r);
+  });
+  if (cur.length) segs.push(cur);
+  return segs;
+}
+function pdrOf(seg) {
+  if (!seg || !seg.length) return null;
+  const uniq = new Set(seg.map(r => r.msg)).size;
+  const expected = Math.max(...seg.map(r => r.msg)) - Math.min(...seg.map(r => r.msg)) + 1;
+  return expected >= 2 ? { got: uniq, expected } : null;
+}
+
+function nodeSummary(rows) {
+  const withTemp = rows.filter(r => r.temp !== null);
+  const votes = rows.filter(r => r.type === 1 && r.tsv !== null);
+  const segs = segments(rows);
+  return {
+    last: rows[rows.length - 1] || null,
+    reading: withTemp[withTemp.length - 1] || null,
+    vote: votes[votes.length - 1] || null,
+    votesToday: votes.length,
+    pdr: pdrOf(segs[segs.length - 1])
+  };
+}
+
+// ---------- state ----------
+const live = NODES.map(() => ({ status: "loading", rows: null, error: "" }));
+let selDay = todayStr();
+let dayRows = NODES.map(() => null);   // rows for the selected day (null = loading)
+let dayError = NODES.map(() => "");
+let metric = "temp";
+let liveDay = todayStr();
+
+// ---------- node cards ----------
+function cardHTML(n, s, now) {
+  const head = (badge) => `<div class="head"><div class="name"><span class="zchip" style="background:${n.color}"></span><h2>Zone ${n.zone} – Node ${n.node}</h2></div>${badge}</div>`;
+  if (!s.rows && s.status === "loading") return `<div class="card"><div class="bar"></div><div class="body">${head('<span class="badge offb">Loading…</span>')}<p class="note">Fetching channel ${n.id}…</p></div></div>`;
+  if (!s.rows) return `<div class="card off"><div class="bar"></div><div class="body">${head(`<span class="badge offb">${svg("wifiOff")}No data</span>`)}<p class="updated">Couldn't read channel ${n.id} (${esc(s.error)}).</p></div></div>`;
+
+  const d = nodeSummary(s.rows);
+  const online = !!d.last && now - d.last.t < ONLINE_MS;
+  const v = d.vote, r = d.reading;
+  const fresh = !!v && now - v.t <= VOTE_FRESH_MS;
+  const c = fresh ? COMFORT[comfortFromVote(v.tsv)] : null;
+  const a = v ? ASHRAE.find(x => x.value === v.tsv) : null;
+  const pref = v && v.tpv !== null ? PREFS.find(p => p.value === v.tpv) : null;
+
+  const badge = online ? `<span class="badge on">${svg("wifi")}Online</span>` : `<span class="badge offb">${svg("wifiOff")}Offline</span>`;
+  const summary = c ? `<span class="dot" style="background:${c.bar}"></span><span style="color:${c.text}">${c.label}</span>`
+    : `<span class="dot" style="background:var(--line)"></span><span style="color:var(--muted-fg)">No vote in the last hour</span>${v ? `<small>· last vote ${fmtAgo(now - v.t)}</small>` : ""}`;
+  const scale = ASHRAE.map(x => {
+    const cur = a && x.value === a.value;
+    return `<span class="${cur ? "cur" : ""}" style="${cur ? `background:${x.color}` : ""}" title="${x.label}">${fmtSigned(x.value)}</span>`;
+  }).join("");
+  const voteNote = v ? `Voted ${fmtHM(v.t)} (${fmtAgo(now - v.t)})${v.seated !== null ? ` · seated ${Math.round(v.seated)} min` : ""}` : "No votes yet today";
+  const footer = [
+    d.last ? (online ? `Last data ${fmtTime(d.last.t)}` : `Offline · last data ${fmtAgo(now - d.last.t)}`) : "No entries yet today",
+    `Votes today ${d.votesToday}`,
+    d.pdr ? `Packet delivery ${(100 * d.pdr.got / d.pdr.expected).toFixed(1)}% since power-on` : null,
+    s.status === "error" ? `Last refresh failed (${esc(s.error)})` : null
+  ].filter(Boolean).join(" · ");
+
+  return `
+  <div class="card${online ? "" : " off"}${v && !fresh ? " stale" : ""}">
+    <div class="bar" style="background:${online && c ? c.bar : "var(--muted)"}"></div>
+    <div class="body">
+      ${head(badge)}
+      <div class="summary">${summary}</div>
+      <div class="metrics">
+        <div class="pair">
+          <div class="metric">${svg("therm")}<div><p class="k">Temperature</p><p class="v"><span class="num">${r ? r.temp.toFixed(1) : "--"}</span> <span class="unit">°C</span></p></div></div>
+          <div class="metric">${svg("drop")}<div><p class="k">Humidity</p><p class="v"><span class="num">${r && r.rh !== null ? r.rh.toFixed(0) : "--"}</span> <span class="unit">% RH</span></p></div></div>
+        </div>
+        <div class="occ"><span class="dot" style="background:${r && r.occ === 1 ? "var(--brand)" : "var(--line)"}"></span>${r && r.occ !== null ? (r.occ === 1 ? "Occupied" : "Empty") : "Occupancy unknown"}</div>
+        <div class="rule"></div>
+        <div class="metric vote">${svg("user")}<div style="flex:1"><p class="k">Thermal Sensation Vote (ASHRAE 7-point)</p>
+          <div class="vote-row">${a ? `<span class="dot" style="background:${a.color}"></span><span>${fmtSigned(a.value)} — ${a.label}</span>` : `<span style="color:var(--muted-fg)">No vote yet</span>`}</div>
+          <div class="scale" aria-hidden="true">${scale}</div>
+          <p class="note">${voteNote}</p></div></div>
+      </div>
+      <div class="pref">
+        <div class="pref-head"><p>Thermal Preference Vote (5-point)</p><span>${pref ? `${fmtSigned(pref.value)} — ${pref.label}` : "No vote yet"}</span></div>
+        <div class="pbtns" aria-hidden="true">${PREFS.map(p => `<div class="pcell" data-g="${p.g}" data-cur="${!!pref && pref.value === p.value}"><b>${fmtSigned(p.value)}</b>${p.label}</div>`).join("")}</div>
+      </div>
+      <p class="updated">${footer}</p>
+    </div>
+  </div>`;
+}
+
+// ---------- floor plan ----------
+const DESKS = [[287,72,160,145],[290,335,162,142],[291,676,165,146],[660,142,145,333],[660,553,145,335],[937,142,275,333],[937,553,276,335]];
+const HVAC = [[350,210],[753,208],[353,495],[755,495],[1194,495],[353,852],[755,856],[1194,853]];
+const ZPOS = { 1: [990, 790], 2: [1152, 395], 3: [752, 262] };
+function mapHTML(now) {
+  const desks = DESKS.map(([x, y, w, h]) => {
+    const four = w > 200, pairs = x > 600 && w < 200;
+    const parts = four ? `<line x1="${x}" y1="${y + h / 2}" x2="${x + w}" y2="${y + h / 2}"/><line x1="${x + w / 2}" y1="${y}" x2="${x + w / 2}" y2="${y + h}"/>`
+      : pairs ? `<line x1="${x + 6}" y1="${y}" x2="${x + 6}" y2="${y + h}"/><line x1="${x}" y1="${y + h / 2}" x2="${x + w}" y2="${y + h / 2}"/>`
+      : `<line x1="${x}" y1="${y + 6}" x2="${x + w}" y2="${y + 6}"/>`;
+    return `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="4" fill="var(--card)" stroke="var(--line)" stroke-width="3"/><g stroke="var(--part)" stroke-width="9">${parts}</g>`;
+  }).join("");
+  const hvac = HVAC.map(([x, y]) => `<g transform="translate(${x - 18},${y - 20})"><rect width="36" height="40" rx="3" fill="var(--card)" stroke="var(--muted-fg)" stroke-width="3"/>${[9, 16, 23, 30].map(yy => `<line x1="7" y1="${yy}" x2="29" y2="${yy}" stroke="var(--muted-fg)" stroke-width="2.5"/>`).join("")}</g>`).join("");
+  const zones = NODES.map((n, i) => {
+    const [x, y] = ZPOS[n.zone];
+    const s = live[i];
+    const d = s.rows ? nodeSummary(s.rows) : null;
+    const online = d && d.last && now - d.last.t < ONLINE_MS;
+    const fresh = d && d.vote && now - d.vote.t <= VOTE_FRESH_MS;
+    const fill = fresh ? COMFORT[comfortFromVote(d.vote.tsv)].bar : "var(--line)";
+    const tempTxt = d && d.reading ? `${d.reading.temp.toFixed(1)} °C` : "--";
+    const voteTxt = !online ? "offline" : fresh ? `vote ${fmtSigned(d.vote.tsv)} ${ASHRAE.find(a => a.value === d.vote.tsv).label}` : "no recent vote";
+    const l1 = `Zone ${n.zone} · ${tempTxt}`;
+    const pw = Math.max(l1.length * 46 * 0.55, voteTxt.length * 36 * 0.52) + 36, ph = 104;
+    // label boxes kept clear of the right wall, each other and the AC diffusers:
+    // Zone 3 to the right, Zone 2 to the left, Zone 1 to the upper left
+    const bx = n.zone === 3 ? x + 54 : x - 54 - pw;
+    const by = n.zone === 1 ? y - ph - 6 : y - ph / 2;
+    return `<g>
+      ${online && fresh ? `<circle cx="${x}" cy="${y}" r="54" fill="${fill}" opacity=".22"/>` : ""}
+      <circle cx="${x}" cy="${y}" r="38" fill="${fill}" stroke="${online ? n.color : "var(--muted-fg)"}" stroke-width="8" ${online ? "" : 'stroke-dasharray="12 9"'}/>
+      <text x="${x}" y="${y + 15}" text-anchor="middle" font-size="42" font-weight="700" fill="#fff">${n.zone}</text>
+      <rect x="${bx}" y="${by}" width="${pw}" height="${ph}" rx="14" fill="var(--card)" stroke="${n.color}" stroke-width="4" opacity=".96"/>
+      <text x="${bx + 18}" y="${by + 46}" font-size="46" font-weight="600" fill="var(--fg)">${l1}</text>
+      <text x="${bx + 18}" y="${by + 88}" font-size="36" fill="var(--muted-fg)">${voteTxt}</text>
+    </g>`;
+  }).join("");
+  return `<svg viewBox="120 20 1370 1000" role="img" aria-label="Office floor plan with the three sensor zones and AC diffusers">
+    <rect x="120" y="20" width="1370" height="1000" fill="var(--card)"/>
+    <g stroke="var(--fg)" stroke-linecap="square">
+      <line x1="145" y1="45" x2="447" y2="45" stroke-width="16"/><line x1="447" y1="45" x2="1010" y2="45" stroke-width="3"/>
+      <line x1="1010" y1="45" x2="1232" y2="45" stroke-width="16"/><line x1="1388" y1="45" x2="1460" y2="45" stroke-width="3"/>
+      <line x1="1460" y1="45" x2="1460" y2="1020" stroke-width="12"/>
+      <line x1="145" y1="45" x2="145" y2="820" stroke-width="4"/><line x1="145" y1="820" x2="195" y2="975" stroke-width="4"/>
+    </g>
+    <g fill="none" stroke="var(--muted-fg)" stroke-width="3"><path d="M1240 45 v100 a100 100 0 0 0 70 -100"/><path d="M1385 45 v100 a100 100 0 0 1 -70 -100"/></g>
+    <text x="1312" y="180" text-anchor="middle" font-size="26" fill="var(--muted-fg)">Entrance</text>
+    <text x="165" y="440" font-size="26" fill="var(--muted-fg)" transform="rotate(-90 165 440)" text-anchor="middle">Windows</text>
+    ${desks}${hvac}${zones}
+    <g transform="translate(1250,960)"><rect width="30" height="34" rx="3" fill="var(--card)" stroke="var(--muted-fg)" stroke-width="3"/><text x="42" y="26" font-size="26" fill="var(--muted-fg)">AC diffuser</text></g>
+  </svg>`;
+}
+
+// ---------- chart ----------
+function drawChart() {
+  const s = document.getElementById("chart");
+  const W = s.clientWidth, H = s.clientHeight;
+  if (!W || !H) return;
+  const key = metric;
+  const series = NODES.map((n, i) => ({ n, pts: (dayRows[i] || []).filter(r => r[key] !== null).map(r => ({ t: r.t, v: r[key] })) }));
+  const all = series.flatMap(x => x.pts);
+  document.getElementById("zleg").innerHTML = NODES.map(n => `<span><i style="background:${n.color}"></i>Zone ${n.zone}</span>`).join("");
+  if (all.length < 2) {
+    s.innerHTML = `<text x="${W / 2}" y="${H / 2}" text-anchor="middle" fill="var(--muted-fg)" font-size="14" font-family="Geist, system-ui, sans-serif">${dayRows.some(x => x === null) ? "Loading…" : "No readings for this day yet"}</text>`;
+    return;
+  }
+  const narrow = W < 520;
+  const m = { l: 44, r: 14, t: 10, b: 28 };
+  let t0 = Math.min(...all.map(p => p.t)), t1 = Math.max(...all.map(p => p.t));
+  if (t1 - t0 < 3600e3) t1 = t0 + 3600e3;
+  let lo = Math.min(...all.map(p => p.v)), hi = Math.max(...all.map(p => p.v));
+  const minSpan = key === "temp" ? 2 : 10;
+  if (hi - lo < minSpan) { const mid = (hi + lo) / 2; lo = mid - minSpan / 2; hi = mid + minSpan / 2; }
+  const stepY = niceStep((hi - lo) / 4);
+  lo = Math.floor(lo / stepY) * stepY; hi = Math.ceil(hi / stepY) * stepY;
+  const x = (t) => m.l + (W - m.l - m.r) * (t - t0) / (t1 - t0);
+  const y = (v) => H - m.b - (H - m.t - m.b) * (v - lo) / (hi - lo);
+  let g = "";
+  for (let v = lo; v <= hi + 1e-9; v += stepY) {
+    g += `<line x1="${m.l}" x2="${W - m.r}" y1="${y(v)}" y2="${y(v)}" stroke="var(--border)"/>`;
+    g += `<text x="${m.l - 8}" y="${y(v) + 4}" text-anchor="end" font-size="11" fill="var(--muted-fg)">${v.toFixed(stepY < 1 ? 1 : 0)}</text>`;
+  }
+  const hourMs = 3600e3, spanH = (t1 - t0) / hourMs;
+  const everyH = narrow ? (spanH > 8 ? 3 : spanH > 4 ? 2 : 1) : (spanH > 12 ? 2 : 1);
+  const startH = new Date(t0); startH.setMinutes(0, 0, 0);
+  for (let t = startH.getTime(); t <= t1; t += hourMs) {
+    if (t < t0) continue;
+    const h = new Date(t).getHours();
+    if (h % everyH) continue;
+    g += `<line x1="${x(t)}" x2="${x(t)}" y1="${H - m.b}" y2="${H - m.b + 4}" stroke="var(--line)"/>`;
+    g += `<text x="${x(t)}" y="${H - 8}" text-anchor="middle" font-size="11" fill="var(--muted-fg)">${pad(h)}:00</text>`;
+  }
+  g += `<text x="${m.l}" y="${m.t + 2}" font-size="11" fill="var(--muted-fg)" dy="-2"></text>`;
+  series.forEach(({ n, pts }) => {
+    if (!pts.length) return;
+    // break the line where readings are more than 10 minutes apart
+    let dAttr = "";
+    pts.forEach((p, i) => { dAttr += `${i && p.t - pts[i - 1].t <= 10 * 60e3 ? "L" : "M"}${x(p.t).toFixed(1)},${y(p.v).toFixed(1)}`; });
+    const lp = pts[pts.length - 1];
+    g += `<path d="${dAttr}" fill="none" stroke="${n.color}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>`;
+    g += `<circle cx="${x(lp.t)}" cy="${y(lp.v)}" r="4" fill="${n.color}" stroke="var(--card)" stroke-width="2"/>`;
+  });
+  s.innerHTML = `<g font-family="Geist, system-ui, sans-serif">${g}</g>`;
+}
+function niceStep(raw) {
+  const p = Math.pow(10, Math.floor(Math.log10(raw)));
+  const f = raw / p;
+  return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 2.5 ? 2.5 : f <= 5 ? 5 : 10) * p;
+}
+
+// ---------- vote analysis ----------
+const fmtMean = (m) => m === null ? "–" : (m > 0.049 ? "+" : m < -0.049 ? "−" : "") + Math.abs(m).toFixed(1);
+function allVotes() {
+  return NODES.flatMap((n, i) => (dayRows[i] || []).filter(r => r.type === 1 && r.tsv !== null).map(r => ({ ...r, zone: n.zone, color: n.color })));
+}
+function renderVotes() {
+  const loading = dayRows.some(x => x === null);
+  const votes = allVotes();
+  // stats per zone
+  const rows = NODES.map(n => {
+    const v = votes.filter(x => x.zone === n.zone);
+    const ok = v.filter(x => Math.abs(x.tsv) <= 1).length;
+    const mean = (arr) => arr.length ? arr.reduce((a, b) => a + b, 0) / arr.length : null;
+    const mt = mean(v.map(x => x.tsv)), mp = mean(v.filter(x => x.tpv !== null).map(x => x.tpv));
+    return `<tr><td class="nw" data-l="Zone"><span class="pill"><span class="zchip" style="background:${n.color}"></span>Zone ${n.zone}</span></td>
+      <td class="r" data-l="Votes">${v.length}</td>
+      <td class="r" data-l="Comfortable">${v.length ? `${Math.round(100 * ok / v.length)}%` : "–"}</td>
+      <td class="r" data-l="Mean sensation">${fmtMean(mt)}</td>
+      <td class="r" data-l="Mean preference">${fmtMean(mp)}</td></tr>`;
+  }).join("");
+  const okAll = votes.filter(x => Math.abs(x.tsv) <= 1).length;
+  document.getElementById("vstats").innerHTML = loading ? `<p class="empty">Loading…</p>` : `
+    <table class="stack"><thead><tr><th>Zone</th><th class="r">Votes</th><th class="r">Comfortable</th><th class="r">Mean sensation</th><th class="r">Mean preference</th></tr></thead>
+    <tbody>${rows}<tr><td class="nw" data-l="Zone"><b>All zones</b></td><td class="r" data-l="Votes"><b>${votes.length}</b></td><td class="r" data-l="Comfortable"><b>${votes.length ? `${Math.round(100 * okAll / votes.length)}%` : "–"}</b></td><td data-l=""></td><td data-l=""></td></tr></tbody></table>
+    <p class="cap">Comfortable means a sensation vote of −1, 0 or +1 (ASHRAE 55 acceptable range).</p>`;
+
+  // distribution
+  const counts = ASHRAE.map(a => NODES.map(n => votes.filter(v => v.zone === n.zone && v.tsv === a.value).length));
+  const max = Math.max(1, ...counts.map(c => c.reduce((s, x) => s + x, 0)));
+  document.getElementById("dist-cap").textContent = loading ? "" : `${votes.length} vote${votes.length === 1 ? "" : "s"}, coloured by zone`;
+  document.getElementById("dist").innerHTML = loading ? `<p class="empty">Loading…</p>` : ASHRAE.map((a, k) => {
+    const tot = counts[k].reduce((s, x) => s + x, 0);
+    const segs = counts[k].map((c, i) => c ? `<i style="width:${100 * c / max}%;background:${NODES[i].color}" title="Zone ${NODES[i].zone}: ${c}"></i>` : "").join("");
+    return `<div class="drow${Math.abs(a.value) <= 1 ? " ok" : ""}"><span class="lab">${fmtSigned(a.value)} ${a.label}</span><span class="track">${segs}</span><span class="n">${tot}</span></div>`;
+  }).join("");
+
+  // recent votes
+  const recent = votes.sort((a, b) => b.t - a.t).slice(0, 15);
+  document.getElementById("recent").innerHTML = loading ? `<p class="empty">Loading…</p>` : !recent.length ? `<p class="empty">No votes on this day yet.</p>` : `
+    <table class="stack"><thead><tr><th>Time</th><th>Zone</th><th>Sensation</th><th>Preference</th><th class="r">Seated</th><th class="r">Temp</th><th class="r">RH</th></tr></thead><tbody>
+    ${recent.map(v => {
+      const a = ASHRAE.find(x => x.value === v.tsv), p = PREFS.find(x => x.value === v.tpv);
+      return `<tr><td class="nw" data-l="Time">${fmtTime(v.t)}</td>
+        <td class="nw" data-l="Zone"><span class="pill"><span class="zchip" style="background:${v.color}"></span>Zone ${v.zone}</span></td>
+        <td class="nw" data-l="Sensation">${a ? `<span class="pill"><span class="dot" style="background:${a.color}"></span>${fmtSigned(a.value)} ${a.label}</span>` : "–"}</td>
+        <td class="nw" data-l="Preference">${p ? `${fmtSigned(p.value)} ${p.label}` : "–"}</td>
+        <td class="r" data-l="Seated">${v.seated !== null ? `${Math.round(v.seated)} min` : "–"}</td>
+        <td class="r" data-l="Temp">${v.temp !== null ? `${v.temp.toFixed(1)} °C` : "–"}</td>
+        <td class="r" data-l="RH">${v.rh !== null ? `${v.rh.toFixed(0)} %` : "–"}</td></tr>`;
+    }).join("")}</tbody></table>`;
+}
+
+// ---------- network health ----------
+function renderHealth(now) {
+  const isToday = selDay === todayStr();
+  const body = NODES.map((n, i) => {
+    const rows = dayRows[i];
+    const zone = `<span class="pill"><span class="zchip" style="background:${n.color}"></span>Zone ${n.zone}</span>`;
+    if (rows === null) return `<tr><td data-l="Node">${zone}</td><td data-l="Status" colspan="6">${dayError[i] ? `Couldn't load (${esc(dayError[i])})` : "Loading…"}</td></tr>`;
+    const last = rows[rows.length - 1];
+    const online = isToday && last && now - last.t < ONLINE_MS;
+    const readings = rows.filter(r => r.type !== 1 && r.temp !== null);
+    const segs = segments(rows);
+    let got = 0, exp = 0; segs.forEach(sg => { const p = pdrOf(sg); if (p) { got += p.got; exp += p.expected; } });
+    let uptime = null;
+    if (readings.length >= 2) {
+      const end = isToday ? now : readings[readings.length - 1].t;
+      const expected = Math.floor((end - readings[0].t) / INTERVAL_MS) + 1;
+      uptime = Math.min(100, 100 * readings.length / expected);
+    }
+    const restarts = segs.filter(sg => sg[0].msg === 1).length;
+    const status = !isToday ? (last ? "–" : "No data") : online ? `<span class="pill" style="color:var(--ok-text)"><span class="dot" style="background:var(--ok)"></span>Online</span>` : `<span class="pill" style="color:var(--muted-fg)"><span class="dot" style="background:var(--line)"></span>Offline</span>`;
+    return `<tr><td class="nw" data-l="Node">${zone}</td>
+      <td class="nw" data-l="Status">${status}</td>
+      <td class="nw r" data-l="Last data">${last ? (isToday ? `${fmtTime(last.t)}` : fmtTime(last.t)) : "–"}</td>
+      <td class="r" data-l="Entries">${rows.length}</td>
+      <td class="r" data-l="Packet delivery">${exp ? `${(100 * got / exp).toFixed(1)}%` : "–"}</td>
+      <td class="r" data-l="Uptime">${uptime === null ? "–" : `${uptime.toFixed(0)}%`}</td>
+      <td class="r" data-l="Power-ons">${restarts}</td></tr>`;
+  }).join("");
+  document.getElementById("health").innerHTML = `<table class="stack"><thead><tr><th>Node</th><th>Status</th><th class="r">Last data</th><th class="r">Entries</th><th class="r">Packet delivery</th><th class="r">Uptime</th><th class="r">Power-ons</th></tr></thead><tbody>${body}</tbody></table>`;
+}
+
+// ---------- render ----------
+const grid = document.getElementById("grid");
+function renderLive() {
+  const now = Date.now();
+  grid.innerHTML = NODES.map((n, i) => cardHTML(n, live[i], now)).join("");
+  document.getElementById("map").innerHTML = mapHTML(now);
+  const online = live.filter(s => s.rows && s.rows.length && now - s.rows[s.rows.length - 1].t < ONLINE_MS).length;
+  document.getElementById("count").textContent = `${online} of ${NODES.length} nodes online`;
+  const banner = document.getElementById("banner");
+  if (live.every(s => s.status === "error")) {
+    banner.textContent = "Couldn't reach ThingSpeak. Check your internet connection. If this keeps happening when you open the file directly, host it online (for example on GitHub Pages) and open it from there.";
+    banner.hidden = false;
+  } else banner.hidden = true;
+}
+function renderAnalysis() {
+  const isToday = selDay === todayStr();
+  const d = new Date(`${selDay}T00:00:00`);
+  document.getElementById("an-title").textContent = isToday ? "Today's analysis" : `Analysis for ${d.toLocaleDateString([], { weekday: "short", day: "numeric", month: "short", year: "numeric" })}`;
+  document.getElementById("chart-title").textContent = metric === "temp" ? "Temperature by zone (°C)" : "Relative humidity by zone (%)";
+  drawChart(); renderVotes(); renderHealth(Date.now());
+}
+
+// ---------- data loading ----------
+let busy = false;
+async function refreshLive() {
+  if (busy) return; busy = true;
+  const today = todayStr();
+  if (today !== liveDay) { // midnight passed
+    if (selDay === liveDay) selDay = today;
+    liveDay = today;
+    document.getElementById("day").value = selDay;
+    document.getElementById("day").max = today;
+  }
+  await Promise.all(NODES.map(async (n, i) => {
+    try { live[i] = { status: "ok", rows: await fetchDay(n, today), error: "" }; }
+    catch (e) { live[i] = { status: "error", rows: live[i].rows, error: e.message || "network error" }; }
+  }));
+  document.getElementById("refreshed").textContent = `Updated ${fmtTime(Date.now())}`;
+  if (selDay === today) { dayRows = live.map(s => s.rows); dayError = live.map(s => s.status === "error" ? s.error : ""); }
+  renderLive(); renderAnalysis();
+  busy = false;
+}
+async function loadSelectedDay() {
+  if (selDay === todayStr()) { dayRows = live.map(s => s.rows); renderAnalysis(); return; }
+  const want = selDay;
+  dayRows = NODES.map(() => null); dayError = NODES.map(() => ""); renderAnalysis();
+  await Promise.all(NODES.map(async (n, i) => {
+    try { const rows = await fetchDay(n, want); if (selDay === want) dayRows[i] = rows; }
+    catch (e) { if (selDay === want) dayError[i] = e.message || "network error"; }
+  }));
+  if (selDay === want) renderAnalysis();
+}
+
+// ---------- CSV ----------
+function downloadCSV() {
+  const head = ["zone", "channel_id", "created_at", "entry_id", "temperature_c", "humidity_pct", "occupancy", "sensation_vote", "preference_vote", "minutes_seated", "message_no", "entry_type"];
+  const cell = (v) => v === null || v === undefined ? "" : /[",\n]/.test(String(v)) ? `"${String(v).replace(/"/g, '""')}"` : String(v);
+  const lines = [head.join(",")];
+  NODES.forEach((n, i) => (dayRows[i] || []).forEach(r => lines.push([n.zone, n.id, r.raw, r.entry, r.temp, r.rh, r.occ, r.tsv, r.tpv, r.seated, r.msg, r.type].map(cell).join(","))));
+  const blob = new Blob([lines.join("\n")], { type: "text/csv" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = `thermal-comfort-${selDay}.csv`;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+}
+
+// ---------- clock ----------
+function tick() {
+  const d = new Date();
+  document.getElementById("clock-time").textContent = d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+  document.getElementById("clock-date").textContent = d.toLocaleDateString([], { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+}
+
+// ---------- events ----------
+const dayInput = document.getElementById("day");
+dayInput.value = selDay; dayInput.max = selDay;
+dayInput.addEventListener("change", () => { if (dayInput.value) { selDay = dayInput.value; loadSelectedDay(); } });
+document.getElementById("today-btn").addEventListener("click", () => { selDay = todayStr(); dayInput.value = selDay; loadSelectedDay(); });
+document.getElementById("refresh").addEventListener("click", refreshLive);
+document.getElementById("csv").addEventListener("click", downloadCSV);
+const setMetric = (m) => { metric = m; document.getElementById("m-temp").setAttribute("aria-pressed", m === "temp"); document.getElementById("m-rh").setAttribute("aria-pressed", m === "rh"); renderAnalysis(); };
+document.getElementById("m-temp").addEventListener("click", () => setMetric("temp"));
+document.getElementById("m-rh").addEventListener("click", () => setMetric("rh"));
+const chartObserver = new ResizeObserver(() => drawChart());
+chartObserver.observe(document.getElementById("chart"));
+
+tick(); setInterval(tick, 1000);
+renderLive(); renderAnalysis();
+refreshLive();
+setInterval(refreshLive, REFRESH_MS);
+}
+</script>
+</body>
+</html>
