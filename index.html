@@ -4,6 +4,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Multi-Node Thermal Comfort Dashboard</title>
+<script>
+// Theme: "light", "dark" or "auto" (light 7:00–19:00, dark otherwise). Set before the page paints.
+function themeFor(mode) { const h = new Date().getHours(); return mode === "light" || mode === "dark" ? mode : (h >= 7 && h < 19 ? "light" : "dark"); }
+function savedMode() { try { return localStorage.getItem("themeMode") || "auto"; } catch (e) { return "auto"; } }
+document.documentElement.dataset.theme = themeFor(savedMode());
+</script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&display=swap">
@@ -19,14 +25,16 @@
   --z1: #0d9488; --z2: #7c3aed; --z3: #d97706;
   --font: "Geist", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
 }
-@media (prefers-color-scheme: dark) { :root {
+:root[data-theme="dark"] {
   --bg: #0f0f10; --fg: #fafafa; --card: #1c1c1e; --muted: #2a2a2c; --muted-fg: #a3a3a3; --border: rgba(255,255,255,.1); --line: #55555c;
   --brand: #60a5fa; --cold-text: #60a5fa; --cold-soft: rgba(59,130,246,.15); --cold-strong: #93c5fd;
   --ok-text: #4ade80; --ok-soft: rgba(34,197,94,.15); --ok-strong: #86efac; --ok-badge: rgba(34,197,94,.18);
   --hot-text: #f87171; --orange-soft: rgba(249,115,22,.15); --orange-strong: #fdba74;
   --err-soft: rgba(239,68,68,.12); --part: #2f5f5b;
   --z1: #2dd4bf; --z2: #a78bfa; --z3: #fbbf24;
-  color-scheme: dark; } }
+  color-scheme: dark; }
+.theme { display: inline-flex; gap: 4px; margin-top: 10px; }
+.theme .btn { padding: 5px 10px; min-height: 32px; font-size: .75rem; }
 
 * { box-sizing: border-box; min-width: 0; }
 body { margin: 0; background: var(--bg); color: var(--fg); font-family: var(--font); -webkit-font-smoothing: antialiased; overflow-x: clip; }
@@ -180,6 +188,11 @@ td.nw { white-space: nowrap; }
       <div class="clock" aria-live="off">
         <div class="time" id="clock-time">--:--:--</div>
         <div class="date" id="clock-date"></div>
+        <div class="theme" role="group" aria-label="Colour theme">
+          <button type="button" class="btn" data-mode="light">Light</button>
+          <button type="button" class="btn" data-mode="dark">Dark</button>
+          <button type="button" class="btn" data-mode="auto" title="Light from 7:00 to 19:00, dark otherwise">Auto</button>
+        </div>
       </div>
     </header>
     <div class="banner" id="banner" hidden></div>
@@ -419,7 +432,7 @@ function cardHTML(n, s, now) {
 // ---------- floor plan ----------
 const DESKS = [[287,72,160,145],[290,335,162,142],[291,676,165,146],[660,142,145,333],[660,553,145,335],[937,142,275,333],[937,553,276,335]];
 const HVAC = [[350,210],[753,208],[353,495],[755,495],[1194,495],[353,852],[755,856],[1194,853]];
-const ZPOS = { 1: [990, 790], 2: [1152, 395], 3: [752, 262] };
+const ZPOS = { 1: [990, 640], 2: [1152, 395], 3: [752, 262] };
 function mapHTML(now) {
   const desks = DESKS.map(([x, y, w, h]) => {
     const four = w > 200, pairs = x > 600 && w < 200;
@@ -677,8 +690,21 @@ function downloadCSV() {
 }
 
 // ---------- clock ----------
+let themeMode = savedMode();
+function applyTheme() {
+  document.documentElement.dataset.theme = themeFor(themeMode);
+  document.querySelectorAll(".theme .btn").forEach(b => b.setAttribute("aria-pressed", b.dataset.mode === themeMode));
+}
+document.querySelectorAll(".theme .btn").forEach(b => b.addEventListener("click", () => {
+  themeMode = b.dataset.mode;
+  try { localStorage.setItem("themeMode", themeMode); } catch (e) {}
+  applyTheme();
+}));
+applyTheme();
+
 function tick() {
   const d = new Date();
+  if (themeMode === "auto" && d.getSeconds() === 0) applyTheme();
   document.getElementById("clock-time").textContent = d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
   document.getElementById("clock-date").textContent = d.toLocaleDateString([], { weekday: "long", day: "numeric", month: "long", year: "numeric" });
 }
